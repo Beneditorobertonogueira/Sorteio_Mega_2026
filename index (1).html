@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gerador de Palpites — Mega da Virada 2026</title>
+<style>
+:root{--bg:#0b1220;--panel:#121d30;--line:#293a55;--text:#edf3ff;--muted:#a8b7cc;--green:#42d392;--gold:#f2c66d;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:20px 14px 48px}h1{font-size:28px;line-height:1.15;margin:0 0 6px}h2{font-size:18px;margin:0 0 10px}a{color:#9cc4ff}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;margin-top:12px}.muted{color:var(--muted);font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:9px;align-items:end}label.f{flex:1;min-width:130px;font-size:12px;color:var(--muted)}
+input[type=number],select{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px}
+button{font:600 14px system-ui;padding:10px 13px;border:1px solid var(--line);border-radius:9px;background:#233650;color:var(--text);cursor:pointer}button.main{background:var(--green);color:#062116}button:disabled{opacity:.45}
+.game{display:flex;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.game input{width:20px;height:20px;accent-color:var(--green);flex:none}
+.nums{display:flex;gap:4px;flex-wrap:wrap}.nums b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#1e3653;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse}td{padding:7px 0;border-bottom:1px solid var(--line)}td+td{text-align:right}#status{color:var(--gold);min-height:22px;margin:8px 0 0}
+</style>
+</head>
+<body><main>
+<h1>Palpites para a Mega da Virada 2026</h1>
+<div class="muted">Concurso 3100: apostas até 22h de 31/12/2026, sorteio às 11h de 01/01/2027 (horário de Brasília). <a href="https://agenciabrasil.ebc.com.br/geral/noticia/2026-12/venda-exclusiva-para-o-premio-de-r-1-bi-da-mega-da-virada-comeca-hoje" target="_blank" rel="noopener">Fonte: Agência Brasil</a></div>
+
+<section>
+<div class="row">
+<label class="f">Orçamento (R$)<input id="budget" type="number" min="6" step="6" value="100"></label>
+<label class="f">Palpites candidatos<select id="target"><option>20</option><option>30</option><option>40</option><option>50</option></select></label>
+<button class="main" id="generate">Gerar novos palpites</button>
+</div>
+<p class="muted">Aposta simples: R$ 6,00. Os filtros (par/ímpar, faixas, soma e pouca repetição) apenas diversificam os jogos. Nenhum critério prevê o sorteio.</p>
+</section>
+
+<section>
+<h2 id="summary">Palpites</h2>
+<div class="row"><button id="fill">Preencher orçamento</button><button class="main" id="three">Escolher 3 finais</button><button id="copy">Copiar</button><button id="csv">Exportar CSV</button></div>
+<p id="status" aria-live="polite"></p>
+<div id="games"></div>
+</section>
+
+<section>
+<h2>Chance exata dos jogos marcados</h2>
+<table><tbody>
+<tr><td>Sena</td><td id="p6">—</td></tr>
+<tr><td>Quina ou mais</td><td id="p5">—</td></tr>
+<tr><td>Quadra ou mais</td><td id="p4">—</td></tr>
+</tbody></table>
+<p class="muted">Calculada contando todos os sorteios que premiariam ao menos um dos jogos, sem repetir os coincidentes. Total possível: 50.063.860.</p>
+</section>
+<p class="muted">Jogue apenas o que não comprometa seu orçamento. A aposta só vale se registrada e paga nos canais oficiais: <a href="https://loteriasonline.caixa.gov.br" target="_blank" rel="noopener">Loterias CAIXA</a> ou lotéricas.</p>
+</main>
+<script>
+const TOTAL=50063860,PRICE=6,KEY='mega2026';
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('pt-BR'),pad=n=>String(n).padStart(2,'0');
+let games=[],marked=new Set();
+
+function rand(max){const a=new Uint32Array(1),lim=2**32-(2**32%max);do{crypto.getRandomValues(a)}while(a[0]>=lim);return a[0]%max}
+function sample6(){const s=new Set();while(s.size<6)s.add(rand(60)+1);return [...s].sort((a,b)=>a-b)}
+const common=(a,b)=>a.filter(n=>b.includes(n)).length;
+const limit=()=>Math.floor(Math.max(0,Number($('budget').value)||0)/PRICE);
+
+function score(g,chosen){
+  const odd=g.filter(n=>n%2).length,low=g.filter(n=>n<=30).length,sum=g.reduce((a,b)=>a+b,0),bins=[0,0,0,0,0,0];
+  g.forEach(n=>bins[Math.floor((n-1)/10)]++);
+  const c=chosen.map(x=>common(g,x));
+  return Math.abs(odd-3)*2+Math.abs(low-3)*1.5+bins.reduce((a,v)=>a+Math.max(0,v-2)**2,0)
+    +Math.max(0,Math.abs(sum-183)-35)/12+Math.max(0,...c)*3+c.reduce((a,v)=>a+v*v,0)*.16+rand(1000)/2000;
+}
+function generate(){
+  const count=Number($('target').value),pool=new Map();
+  while(pool.size<count*100){const g=sample6();pool.set(g.join('-'),g)}
+  games=[];
+  while(games.length<count){
+    let best,key,min=Infinity;
+    for(const [k,g] of pool){const s=score(g,games);if(s<min){min=s;best=g;key=k}}
+    games.push(best);pool.delete(key);
+  }
+  fill();
+}
+function fill(){marked=new Set(games.map((_,i)=>i).slice(0,limit()));render();$('status').textContent=''}
+function three(){
+  if(limit()<3){$('status').textContent='São necessários pelo menos R$ 18 para 3 jogos.';return}
+  let best,min=Infinity;
+  for(let i=0;i<games.length;i++)for(let j=i+1;j<games.length;j++)for(let k=j+1;k<games.length;k++){
+    const s=common(games[i],games[j])+common(games[i],games[k])+common(games[j],games[k]);
+    if(s<min){min=s;best=[i,j,k]}
+  }
+  marked=new Set(best);render();$('status').textContent='3 jogos com a menor repetição de dezenas marcados (R$ 18).';
+}
+const chosen=()=>[...marked].sort((a,b)=>a-b).map(i=>games[i]);
+
+/* Probabilidade exata: une os resultados com 4+, 5+ e 6 acertos de cada jogo */
+function odds(list){
+  const sets={4:new Set(),5:new Set(),6:new Set()};
+  const id=a=>a.slice().sort((x,y)=>x-y).reduce((r,n)=>r*61+n,0);
+  for(const g of list){
+    const out=[];for(let n=1;n<=60;n++)if(!g.includes(n))out.push(n);
+    const all=id(g);[4,5,6].forEach(h=>sets[h].add(all));
+    for(let i=0;i<6;i++){
+      const five=g.filter((_,x)=>x!==i);
+      for(const a of out){const k=id([...five,a]);sets[4].add(k);sets[5].add(k)}
+      for(let j=i+1;j<6;j++){
+        const four=g.filter((_,x)=>x!==i&&x!==j);
+        for(let a=0;a<54;a++)for(let b=a+1;b<54;b++)sets[4].add(id([...four,out[a],out[b]]));
+      }
+    }
+  }
+  [4,5,6].forEach(h=>$('p'+h).textContent=sets[h].size?'1 em '+fmt(Math.round(TOTAL/sets[h].size)):'—');
+}
+function update(){
+  $('summary').textContent=`${marked.size} de ${games.length} marcados: R$ ${fmt(marked.size*PRICE)},00`;
+  $('copy').disabled=$('csv').disabled=!marked.size;
+  try{localStorage.setItem(KEY,JSON.stringify({games,marked:[...marked],budget:$('budget').value}))}catch(e){}
+  clearTimeout(update.t);update.t=setTimeout(()=>odds(chosen()),50);
+}
+function render(){
+  $('games').innerHTML=games.map((g,i)=>`<label class="game"><input type="checkbox" data-i="${i}" ${marked.has(i)?'checked':''}><span class="nums">${g.map(n=>`<b>${pad(n)}</b>`).join('')}</span></label>`).join('');
+  update();
+}
+$('games').addEventListener('change',e=>{
+  const i=Number(e.target.dataset.i);
+  if(!e.target.checked)marked.delete(i);
+  else if(marked.size<limit())marked.add(i);
+  else{e.target.checked=false;$('status').textContent='Limite do orçamento atingido.';return}
+  $('status').textContent='';update();
+});
+$('generate').onclick=()=>{if(!games.length||confirm('Substituir os palpites atuais?'))generate()};
+$('budget').oninput=()=>{marked=new Set([...marked].slice(0,limit()));render()};
+$('fill').onclick=fill;$('three').onclick=three;
+$('copy').onclick=()=>navigator.clipboard.writeText(chosen().map((g,i)=>`${pad(i+1)}: ${g.map(pad).join(' - ')}`).join('\n'))
+  .then(()=>$('status').textContent='Jogos copiados.').catch(()=>$('status').textContent='Não foi possível copiar neste navegador.');
+$('csv').onclick=()=>{
+  const rows=['Jogo;D1;D2;D3;D4;D5;D6',...chosen().map((g,i)=>[i+1,...g].join(';'))];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\n')],{type:'text/csv;charset=utf-8'}));
+  a.download='palpites_mega_virada.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+try{
+  const s=JSON.parse(localStorage.getItem(KEY));
+  if(s?.games?.length){games=s.games;marked=new Set(s.marked);$('budget').value=s.budget;$('target').value=games.length;render()}
+}catch(e){}
+if(!games.length)generate();
+</script>
+</body>
+</html>
